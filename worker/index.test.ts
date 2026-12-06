@@ -42,9 +42,9 @@ describe("POST /api/analyze", () => {
       body: JSON.stringify({ ingredients: "Water, Methylisothiazolinone", context: "eye", sensitivities: [] }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json<{ verdict: string; findings: { ruleId: string }[] }>();
+    const body = await res.json<{ verdict: string; findings: { key: string; category: string }[] }>();
     expect(body.verdict).toBe("high");
-    expect(body.findings[0]?.ruleId).toBe("methylisothiazolinone");
+    expect(body.findings[0]).toMatchObject({ key: "methylisothiazolinone", category: "known_allergen" });
   });
 
   it("falls back to eye context and drops unknown sensitivities", async () => {
@@ -132,10 +132,11 @@ describe("GET /api/product/:code", () => {
 });
 
 describe("GET /api/ingredients", () => {
-  it("exposes the knowledge base without regex internals", async () => {
-    const body = await (await call("/api/ingredients")).json<{ rules: Record<string, unknown>[] }>();
-    expect(body.rules.length).toBeGreaterThan(50);
-    expect(body.rules[0]).not.toHaveProperty("match");
+  it("exposes the knowledge base and presets", async () => {
+    const body = await (await call("/api/ingredients")).json<{ ingredients: Record<string, unknown>[]; presets: unknown[] }>();
+    expect(body.ingredients.length).toBeGreaterThan(100);
+    expect(body.ingredients[0]).not.toHaveProperty("matchMode");
+    expect(body.presets).toHaveLength(3);
   });
 });
 

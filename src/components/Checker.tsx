@@ -1,26 +1,20 @@
-import {
-  BarcodeIcon,
-  CaretDownIcon,
-  ClipboardTextIcon,
-  ImageBrokenIcon,
-  MagnifyingGlassIcon,
-  WarningIcon,
-} from "@phosphor-icons/react";
-import { AnimatePresence, motion } from "motion/react";
+import { ArrowRightIcon, BarcodeIcon, ClipboardTextIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BarcodeScanner } from "./BarcodeScanner";
-import { SENSITIVITY_GROUPS } from "../../shared/ingredients";
-import type { ProductSummary, SensitivityGroup, UsageArea } from "../../shared/types";
+import { Link } from "react-router";
+import type { ProductSummary, UsageArea } from "../../shared/types";
 import { ApiError, searchProducts } from "../lib/api";
 import { SAMPLE_INGREDIENTS, USAGE_OPTIONS } from "../lib/labels";
+import { useProfile } from "../lib/profile";
+import { BarcodeScanner } from "./BarcodeScanner";
+import { PresetToggles } from "./catalog/PresetToggles";
+import { ProductThumb } from "./ProductThumb";
+import { InlineError } from "./ui";
 
 type Mode = "search" | "paste";
 
 interface CheckerProps {
   context: UsageArea;
   onContextChange: (context: UsageArea) => void;
-  sensitivities: SensitivityGroup[];
-  onSensitivitiesChange: (next: SensitivityGroup[]) => void;
   busy: boolean;
   onAnalyze: (ingredients: string, product: ProductSummary | null) => void;
 }
@@ -69,7 +63,7 @@ export function Checker(props: CheckerProps) {
 
       <div className="mt-6 grid gap-5 border-t border-line pt-5">
         <UsagePicker value={props.context} onChange={props.onContextChange} />
-        <SensitivityPicker value={props.sensitivities} onChange={props.onSensitivitiesChange} />
+        <PersonalSettings />
       </div>
     </div>
   );
@@ -222,27 +216,6 @@ function ProductSearch({ busy, onPick }: { busy: boolean; onPick: (p: ProductSum
   );
 }
 
-export function ProductThumb({ url, size = "sm" }: { url: string | null; size?: "sm" | "lg" }) {
-  const [failed, setFailed] = useState(false);
-  const box = size === "sm" ? "size-11" : "size-20";
-  if (!url || failed) {
-    return (
-      <span className={`${box} grid shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-3`}>
-        <ImageBrokenIcon size={size === "sm" ? 18 : 26} />
-      </span>
-    );
-  }
-  return (
-    <img
-      src={url}
-      alt=""
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className={`${box} shrink-0 rounded-xl bg-white object-contain p-1`}
-    />
-  );
-}
-
 function ResultSkeleton() {
   return (
     <div className="grid gap-2" aria-label="Loading results">
@@ -256,15 +229,6 @@ function ResultSkeleton() {
         </div>
       ))}
     </div>
-  );
-}
-
-export function InlineError({ message }: { message: string }) {
-  return (
-    <p role="alert" className="flex items-start gap-2 rounded-xl bg-high-soft px-4 py-3 text-sm text-high">
-      <WarningIcon size={18} className="mt-0.5 shrink-0" />
-      {message}
-    </p>
   );
 }
 
@@ -374,66 +338,23 @@ function UsagePicker({ value, onChange }: { value: UsageArea; onChange: (v: Usag
   );
 }
 
-function SensitivityPicker({
-  value,
-  onChange,
-}: {
-  value: SensitivityGroup[];
-  onChange: (v: SensitivityGroup[]) => void;
-}) {
-  const [open, setOpen] = useState(value.length > 0);
-  const panelId = useId();
-  const toggle = (id: SensitivityGroup) =>
-    onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
-
+function PersonalSettings() {
+  const { triggers, presets } = useProfile();
   return (
     <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between text-left text-sm font-medium text-ink"
-      >
-        <span>
-          Known sensitivities
-          {value.length > 0 && <span className="ml-2 font-mono text-xs text-accent">{value.length} selected</span>}
-        </span>
-        <CaretDownIcon size={16} className={`text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            id={panelId}
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <p className="mt-2 text-xs text-ink-3">
-              Pick anything a patch test or past reaction has shown. Saved on this device only.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {SENSITIVITY_GROUPS.map((group) => {
-                const on = value.includes(group.id);
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => toggle(group.id)}
-                    className={`press rounded-full border px-3 py-1 text-xs ${
-                      on ? "border-accent bg-accent text-accent-ink" : "border-line text-ink-2 hover:border-ink-3"
-                    }`}
-                  >
-                    {group.label}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-medium text-ink">Your eye profile</p>
+        <Link to="/profile" className="inline-flex items-center gap-1 text-xs font-medium text-accent underline-offset-4 hover:underline">
+          {triggers.length > 0 ? `${triggers.length} trigger${triggers.length === 1 ? "" : "s"}` : "Add triggers"}
+          <ArrowRightIcon size={12} />
+        </Link>
+      </div>
+      <p className="mt-1 text-xs text-ink-3">
+        {presets.length > 0 ? "Presets raise the ingredients that matter most for you." : "Turn on a preset for instant, tailored flags."}
+      </p>
+      <div className="mt-3">
+        <PresetToggles compact />
+      </div>
     </div>
   );
 }

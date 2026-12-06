@@ -53,10 +53,10 @@ function toSummary(raw: RawProduct): ProductSummary | null {
 }
 
 async function cachedJson<T>(url: string, ctx: BackgroundContext): Promise<T> {
-  const cache = caches.default;
+  const cache = (caches as unknown as { default: Cache }).default;
   const request = new Request(url, { headers: { "User-Agent": USER_AGENT } });
   const hit = await cache.match(request);
-  if (hit) return hit.json<T>();
+  if (hit) return (await hit.json()) as T;
 
   const response = await fetch(request, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new UpstreamError(response.status);

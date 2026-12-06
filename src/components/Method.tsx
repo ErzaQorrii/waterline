@@ -4,7 +4,7 @@ const FACTORS = [
   {
     title: "How strong the evidence is",
     body: "Each flagged ingredient carries a mild, moderate or high rating based on how often it causes reactions in published patch-test and eye-clinic data.",
-    detail: "High counts about five times as much as mild.",
+    detail: "High counts eight times as much as mild. Active presets raise matching ingredients by 60%.",
   },
   {
     title: "Where it sits on the label",
@@ -34,8 +34,8 @@ export function Method() {
             How the score works
           </h2>
           <p className="mt-4 max-w-[52ch] text-ink-2">
-            The score runs from 0 to 100 and combines three factors. Anything on your sensitivity list overrides the
-            score and is marked to avoid.
+            The score runs from 0 to 100 and combines three factors. Anything on your trigger list overrides the score
+            and is marked to avoid.
           </p>
         </div>
 

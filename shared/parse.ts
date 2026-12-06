@@ -1,9 +1,12 @@
 import type { ParsedIngredient } from "./types";
 
-const LABEL_PREFIX = /^\s*(?:ingredients?|ingrédients?|inci|ingredientes|inhaltsstoffe|composition)\s*[:\-]\s*/i;
-const MAY_CONTAIN = /(?:\[\s*)?(?:\+\/-|\+\/−|±|may contain|peut contenir|kann enthalten|puede contener)\s*:?/i;
+const HEADER =
+  /\b(?:(?:active|inactive|other|full|key)\s+)?(?:ingredients?|ingrédients?|inci(?:\s+list)?|ingredientes|inhaltsstoffe|composition)(?:\s+list)?\s*:/gi;
+const MAY_CONTAIN = /(?:\[\s*)?(?:\+\/-|\+\/−|±|may contain|peut contenir|kann enthalten|puede contener)\s*(?:\[\s*\+\/-\s*\])?\s*\]?\s*:?/i;
 const NOISE = /(www\.|https?:|made in|\bml\b|fl\.?\s?oz|\bbatch\b|\blot\b|\bexp\b)/i;
-const SEPARATORS = new Set([",", ";", "•", "·", "|", "\n", "\r"]);
+const SEPARATORS = new Set([",", ";", "•", "·", "●", "▪", "|", "\n", "\r"]);
+const PERCENT = /\s*\d+(?:[.,]\d+)?\s*%/g;
+const LINE_BULLET = /^\s*(?:[-*–—]|\d+[.)])\s+/gm;
 
 export function normalize(value: string): string {
   return value
@@ -46,18 +49,30 @@ function cleanDisplay(raw: string): string {
 }
 
 function candidatesFor(display: string): string[] {
-  const base = normalize(display);
-  const outside = normalize(display.replace(/\([^)]*\)/g, " "));
-  const inside = [...display.matchAll(/\(([^)]*)\)/g)].map((m) => normalize(m[1] ?? ""));
+  const withoutPercent = display.replace(PERCENT, " ");
+  const base = normalize(withoutPercent);
+  const outside = normalize(withoutPercent.replace(/\([^)]*\)/g, " "));
+  const inside = [...withoutPercent.matchAll(/\(([^)]*)\)/g)].flatMap((m) =>
+    (m[1] ?? "").split(/,|\//).map(normalize),
+  );
   const slashParts = base.includes("/") ? base.split("/").map(normalize) : [];
   const all = [base, outside, ...inside, ...slashParts].filter((c) => c.length > 1);
   return [...new Set(all)];
 }
 
-export function parseIngredients(input: string): ParsedIngredient[] {
-  const text = input.replace(LABEL_PREFIX, "").replace(/\.\s+(?=[A-Za-z([])/g, ", ");
+function prepare(input: string): string {
+  let text = input.replace(LINE_BULLET, "\n");
+  const commaCount = (text.match(/,/g) ?? []).length;
+  if (commaCount >= 2) {
+    text = text.replace(/([^,;•·●▪\n])[ \t]*\r?\n[ \t]*(?=[^\s•·●▪])/g, "$1 ");
+  }
+  return text.replace(HEADER, ",").replace(/\.\s+(?=[A-Za-z([])/g, ", ");
+}
+
+export function parseInciList(input: string): ParsedIngredient[] {
+  const text = prepare(input);
   const markerIndex = text.search(MAY_CONTAIN);
-  const segments: { text: string; mayContain: boolean }[] =
+  const segments =
     markerIndex === -1
       ? [{ text, mayContain: false }]
       : [
@@ -72,7 +87,7 @@ export function parseIngredients(input: string): ParsedIngredient[] {
     for (const raw of splitTopLevel(segment.text)) {
       const display = cleanDisplay(raw);
       if (!display || display.length > 140 || NOISE.test(display) || !/[a-z]/i.test(display)) continue;
-      const key = normalize(display);
+      const key = normalize(display.replace(PERCENT, " "));
       if (seen.has(key)) continue;
       seen.add(key);
       parsed.push({
@@ -86,3 +101,5 @@ export function parseIngredients(input: string): ParsedIngredient[] {
 
   return parsed;
 }
+
+export const parseIngredients = parseInciList;

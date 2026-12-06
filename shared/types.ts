@@ -1,65 +1,72 @@
-export type Severity = 1 | 2 | 3;
+export const OCULAR_CATEGORIES = [
+  "sting_migration",
+  "gland_tear_disruption",
+  "prostaglandin_analog",
+  "contact_lens_risk",
+  "known_allergen",
+] as const;
+export type OcularRiskCategory = (typeof OCULAR_CATEGORIES)[number];
 
-export type Concern =
-  | "allergen"
-  | "irritant"
-  | "allergen-irritant"
-  | "mechanical"
-  | "pharmacological";
+export const RISK_SEVERITIES = ["high", "moderate", "low", "safe"] as const;
+export type RiskSeverity = (typeof RISK_SEVERITIES)[number];
+export type FlagSeverity = Exclude<RiskSeverity, "safe">;
 
-export type Category =
-  | "preservative"
-  | "fragrance"
-  | "botanical"
-  | "active"
-  | "surfactant"
-  | "solvent"
-  | "uv-filter"
-  | "colorant"
-  | "particle"
-  | "adhesive"
-  | "lash-growth"
-  | "dye"
-  | "emollient";
+export const INGREDIENT_FAMILIES = [
+  "fragrance",
+  "essential-oils",
+  "isothiazolinones",
+  "formaldehyde",
+  "parabens",
+  "lanolin",
+  "metals",
+  "carmine",
+  "latex",
+  "acrylates",
+  "colophony",
+  "ppd",
+  "compositae",
+  "propolis",
+  "betaines",
+  "retinoids",
+  "acids",
+  "sunscreen-filters",
+  "silicones",
+  "waxes",
+  "alcohols",
+  "film-formers",
+  "particles",
+  "prostaglandins",
+  "sulfates",
+  "quats",
+] as const;
+export type IngredientFamily = (typeof INGREDIENT_FAMILIES)[number];
 
-export type SensitivityGroup =
-  | "fragrance"
-  | "isothiazolinones"
-  | "formaldehyde"
-  | "lanolin"
-  | "metals"
-  | "carmine"
-  | "latex"
-  | "ppd"
-  | "acrylates"
-  | "compositae"
-  | "propolis"
-  | "betaines"
-  | "parabens"
-  | "colophony"
-  | "retinoids"
-  | "acids"
-  | "sunscreen-filters"
-  | "essential-oils";
+export const USAGE_AREAS = ["eye", "face", "rinse-off"] as const;
+export type UsageArea = (typeof USAGE_AREAS)[number];
 
-export type UsageArea = "eye" | "face" | "rinse-off";
+export const PRESET_IDS = ["contact-lens", "fragrance-sensitive", "lash-line-dry-eye"] as const;
+export type PresetId = (typeof PRESET_IDS)[number];
 
 export type Verdict = "low" | "caution" | "high" | "avoid";
 
-export interface IngredientRule {
+export interface CatalogIngredient {
   id: string;
-  name: string;
-  match: RegExp[];
-  category: Category;
-  concern: Concern;
-  severity: Severity;
-  groups?: SensitivityGroup[];
+  inciName: string;
+  displayName: string;
+  aliases: string[];
+  ocularRiskCategory: OcularRiskCategory | null;
+  riskSeverity: RiskSeverity;
+  families: IngredientFamily[];
   summary: string;
-  eyeNote: string;
+  description: string;
   regulatory?: string;
+  matchMode: "word" | "exact" | "fragment";
 }
 
-export type PublicRule = Omit<IngredientRule, "match">;
+export type TriggerInput =
+  | { kind: "ingredient"; ingredientId: string; label?: string }
+  | { kind: "family"; family: IngredientFamily; label?: string }
+  | { kind: "term"; term: string; label?: string };
 
 export interface ParsedIngredient {
   display: string;
@@ -69,18 +76,21 @@ export interface ParsedIngredient {
 }
 
 export interface Finding {
-  ruleId: string;
+  key: string;
+  ingredientId: string | null;
   name: string;
   matchedAs: string;
   position: number;
   mayContain: boolean;
-  category: Category;
-  concern: Concern;
-  severity: Severity;
+  category: OcularRiskCategory | null;
+  severity: FlagSeverity;
+  families: IngredientFamily[];
   personal: boolean;
+  personalLabel?: string;
+  presets: PresetId[];
   weight: number;
   summary: string;
-  eyeNote: string;
+  description: string;
   regulatory?: string;
 }
 
@@ -88,8 +98,9 @@ export interface AnalyzedIngredient {
   display: string;
   position: number;
   mayContain: boolean;
-  ruleIds: string[];
-  severity?: Severity;
+  ingredientId: string | null;
+  riskSeverity: RiskSeverity | null;
+  category: OcularRiskCategory | null;
   personal: boolean;
 }
 
@@ -101,13 +112,15 @@ export interface AnalysisResult {
   ingredientCount: number;
   findings: Finding[];
   ingredients: AnalyzedIngredient[];
+  categoryCounts: Record<OcularRiskCategory, number>;
   notes: string[];
 }
 
-export interface AnalyzeRequest {
+export interface AnalyzeOptions {
   ingredients: string;
   context: UsageArea;
-  sensitivities: SensitivityGroup[];
+  triggers?: TriggerInput[];
+  presets?: PresetId[];
 }
 
 export interface ProductSummary {

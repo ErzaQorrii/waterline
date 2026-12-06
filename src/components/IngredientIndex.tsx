@@ -1,53 +1,48 @@
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { motion } from "motion/react";
-import { useEffect, useId, useMemo, useState } from "react";
-import type { Category, PublicRule } from "../../shared/types";
-import { fetchIndex } from "../lib/api";
-import { CATEGORY_LABEL, CONCERN_LABEL, SEVERITY_LABEL, SEVERITY_TONE } from "../lib/labels";
-import { InlineError } from "./Checker";
+import { useDeferredValue, useId, useMemo, useState } from "react";
+import { CATALOG } from "../../shared/catalog";
+import { SEVERITY_RANK } from "../../shared/match";
+import { OCULAR_CATEGORIES, type OcularRiskCategory } from "../../shared/types";
+import { CATEGORY_META, FAMILY_LABEL, SEVERITY_META } from "../lib/labels";
+import { Badge } from "./ui";
 
-const FILTERS: { id: string; label: string; categories: Category[] | null }[] = [
-  { id: "all", label: "All", categories: null },
-  { id: "preservative", label: "Preservatives", categories: ["preservative"] },
-  { id: "fragrance", label: "Fragrance", categories: ["fragrance"] },
-  { id: "botanical", label: "Plant extracts", categories: ["botanical"] },
-  { id: "active", label: "Actives and UV filters", categories: ["active", "uv-filter"] },
-  { id: "lash", label: "Lash and brow", categories: ["adhesive", "lash-growth", "dye"] },
-  { id: "color", label: "Pigments and particles", categories: ["colorant", "particle"] },
-  { id: "base", label: "Base ingredients", categories: ["surfactant", "solvent", "emollient"] },
+type Filter = "all" | OcularRiskCategory | "safe";
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "All flagged" },
+  ...OCULAR_CATEGORIES.map((c) => ({ id: c, label: CATEGORY_META[c].label })),
+  { id: "safe", label: "No concern" },
 ];
 
 const INITIAL_VISIBLE = 12;
 
 export function IngredientIndex() {
   const searchId = useId();
-  const [rules, setRules] = useState<PublicRule[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchIndex()
-      .then((data) => !cancelled && setRules(data.rules))
-      .catch((e: Error) => !cancelled && setError(e.message));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const deferredQuery = useDeferredValue(query);
 
   const visible = useMemo(() => {
-    if (!rules) return [];
-    const categories = FILTERS.find((f) => f.id === filter)?.categories;
-    const q = query.trim().toLowerCase();
-    return rules
-      .filter((r) => !categories || categories.includes(r.category))
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || r.summary.toLowerCase().includes(q))
-      .sort((a, b) => b.severity - a.severity || a.name.localeCompare(b.name));
-  }, [rules, filter, query]);
+    const q = deferredQuery.trim().toLowerCase();
+    return CATALOG.filter((i) => {
+      if (filter === "safe") return i.riskSeverity === "safe";
+      if (i.riskSeverity === "safe" && !q) return false;
+      return filter === "all" || i.ocularRiskCategory === filter;
+    })
+      .filter(
+        (i) =>
+          !q ||
+          i.displayName.toLowerCase().includes(q) ||
+          i.inciName.includes(q) ||
+          i.aliases.some((a) => a.includes(q)),
+      )
+      .sort((a, b) => SEVERITY_RANK[b.riskSeverity] - SEVERITY_RANK[a.riskSeverity] || a.displayName.localeCompare(b.displayName));
+  }, [filter, deferredQuery]);
 
-  const shown = expanded || query ? visible : visible.slice(0, INITIAL_VISIBLE);
+  const shown = expanded || deferredQuery ? visible : visible.slice(0, INITIAL_VISIBLE);
+  const activeMeta = filter !== "all" && filter !== "safe" ? CATEGORY_META[filter] : null;
 
   return (
     <div>
@@ -80,34 +75,28 @@ export function IngredientIndex() {
               id={searchId}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. limonene"
+              placeholder="e.g. vitamin e"
               className="w-full rounded-xl border border-line bg-surface py-2.5 pr-3 pl-10 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none"
             />
           </div>
         </div>
       </div>
 
+      {activeMeta && <p className="mt-5 max-w-[60ch] text-sm text-ink-2">{activeMeta.short}</p>}
+
       <div className="mt-8">
-        {error && <InlineError message={error} />}
-        {!rules && !error && (
-          <div className="columns-1 gap-4 md:columns-2 xl:columns-3">
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="skeleton mb-4 break-inside-avoid rounded-2xl" style={{ height: 120 + (i % 3) * 36 }} />
-            ))}
-          </div>
-        )}
-        {rules && visible.length === 0 && (
+        {visible.length === 0 ? (
           <p className="rounded-2xl bg-surface-2 px-6 py-8 text-center text-sm text-ink-2">
-            “{query}” is not in the index. That usually means it has no well documented link to eye irritation.
+            “{deferredQuery}” is not in the index. That usually means it has no well documented link to eye irritation.
           </p>
-        )}
-        {rules && visible.length > 0 && (
+        ) : (
           <ul className="columns-1 gap-4 md:columns-2 xl:columns-3">
-            {shown.map((rule, i) => {
-              const tone = SEVERITY_TONE[rule.severity];
+            {shown.map((item, i) => {
+              const category = item.ocularRiskCategory ? CATEGORY_META[item.ocularRiskCategory] : null;
+              const CategoryIcon = category?.icon;
               return (
                 <motion.li
-                  key={rule.id}
+                  key={item.id}
                   initial={{ opacity: 0, y: 12 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.2 }}
@@ -115,21 +104,30 @@ export function IngredientIndex() {
                   className="mb-4 break-inside-avoid rounded-2xl border border-line bg-surface p-5"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.bg} ${tone.text}`}>
-                      {SEVERITY_LABEL[rule.severity]}
-                    </span>
-                    <span className="text-xs text-ink-3">{CATEGORY_LABEL[rule.category]}</span>
+                    <Badge tone={SEVERITY_META[item.riskSeverity]}>{SEVERITY_META[item.riskSeverity].label}</Badge>
+                    {category && CategoryIcon && (
+                      <span className="inline-flex items-center gap-1 text-xs text-ink-3">
+                        <CategoryIcon size={14} aria-hidden />
+                        {category.label}
+                      </span>
+                    )}
                   </div>
-                  <h3 className="mt-3 font-semibold text-ink">{rule.name}</h3>
-                  <p className="mt-1 text-sm text-ink-2">{rule.summary}</p>
-                  <p className="mt-3 text-sm text-ink">{rule.eyeNote}</p>
-                  <p className="mt-3 text-xs text-ink-3">{CONCERN_LABEL[rule.concern]}</p>
+                  <h3 className="mt-3 font-semibold text-ink">{item.displayName}</h3>
+                  <p className="mt-0.5 font-mono text-xs text-ink-3">{item.inciName.toUpperCase()}</p>
+                  <p className="mt-2 text-sm text-ink-2">{item.summary}</p>
+                  {item.riskSeverity !== "safe" && <p className="mt-3 text-sm text-ink">{item.description}</p>}
+                  {(item.aliases.length > 0 || item.families.length > 0) && (
+                    <p className="mt-3 text-xs text-ink-3">
+                      {item.aliases.length > 0 && <>Also listed as {item.aliases.slice(0, 4).join(", ")}. </>}
+                      {item.families.map((f) => FAMILY_LABEL[f]).join(", ")}
+                    </p>
+                  )}
                 </motion.li>
               );
             })}
           </ul>
         )}
-        {rules && !query && visible.length > INITIAL_VISIBLE && (
+        {!deferredQuery && visible.length > INITIAL_VISIBLE && (
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}

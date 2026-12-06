@@ -2,47 +2,60 @@
 
 [![CI](https://github.com/ErzaQorrii/waterline/actions/workflows/ci.yml/badge.svg)](https://github.com/ErzaQorrii/waterline/actions/workflows/ci.yml)
 
-**Live demo: [waterline.erzaq121.workers.dev](https://waterline.erzaq121.workers.dev)**
+**Live: [waterline.erzaq121.workers.dev](https://waterline.erzaq121.workers.dev)**
 
 ![Waterline analysing a mascara ingredient list](docs/results.png)
 
-Check whether a makeup or skincare product contains ingredients known to irritate the eyes or cause eyelid allergy.
+![The product catalog with per-product eye verdicts](docs/catalog.png)
 
-Search any product (by name or barcode) from the [Open Beauty Facts](https://world.openbeautyfacts.org) database, or paste an ingredient list from the packaging. Waterline parses the INCI list, matches it against a curated knowledge base of ~70 eye irritants and allergens, and returns a 0-100 eye concern score with a plain-language explanation for each flagged ingredient.
+An eye-area ingredient analyzer and personal product catalog for makeup and skincare. Add brands and products, import ingredient lists in seconds, see which ingredients are risky specifically for the eyes, and track which products your eyes tolerate over time.
 
-## Features
+## What it does
 
-- **Product search** proxied through the Worker, with edge caching (Cache API, 6 h).
-- **Barcode scanning** with the phone camera. Uses the native `BarcodeDetector` API where available and lazy-loads a WebAssembly (ZXing) fallback for Safari and Firefox. Frames are decoded on the device.
-- **Robust INCI parser** that handles parentheses, `+/-` / "may contain" shade lists, missing spaces in CI numbers and noisy scraped labels.
-- **Scoring engine** weighted by evidence strength, position on the label (concentration) and where the product is used (eye area, face, rinse-off).
-- **Personal sensitivity profile** (fragrance, MI/MCI, nickel, carmine, latex...) stored in `localStorage`. A match overrides the score and marks the product as "Avoid".
-- **Ingredient index** you can filter and search, with regulatory notes (EU 1223/2009, FDA).
-- **Shareable result links** (`?product=<barcode>` or `?ingredients=...&area=eye`).
-- Light and dark mode, reduced-motion support, mobile layout.
+- **Ocular risk analysis.** Every ingredient is classified into one of five eye-specific categories:
+  - `sting_migration`: volatile oils, drying alcohols, acids and UV filters that travel into the eye and sting
+  - `gland_tear_disruption`: retinoids near the lash line, heavy waxes and particles that clog meibomian glands or blur vision
+  - `prostaglandin_analog`: lash-serum actives linked to lid and iris darkening and orbital fat loss
+  - `contact_lens_risk`: film formers, silicones, glitter and preservatives that deposit on soft lenses
+  - `known_allergen`: fragrance and the EU fragrance allergens, MI/MCI, formaldehyde releasers, colophony, carmine and more
+- **Personal triggers.** Add trigger ingredients by INCI name, synonym (`Vitamin E` finds `Tocopherol`), chemical family (fragrance, retinoids, acrylates...) or any custom term. Matching products are marked "Avoid".
+- **Starter presets.** One-tap profiles for *Contact lens wearer*, *Fragrance-sensitive* and *Lash line and dry eye* that raise the ingredients that matter for that group.
+- **Brand and product catalog** with slug-based deduplication ("La Roche-Posay" and "la roche posay" are the same brand) and duplicate detection by barcode or brand plus name.
+- **Three import flows** in one drawer with a searchable brand combobox:
+  1. **Smart paste** with a live chip preview and instant eye-safety flags, tolerant of retailer headers, bullets, `May Contain [+/-]` sections and commas inside parentheses.
+  2. **Search or barcode** against Open Beauty Facts, including camera barcode scanning, pre-filling brand, name, type and ingredients.
+  3. **Bulk import** from CSV or JSON with per-row validation, a downloadable template and per-row results.
+- **My shelf.** Mark products as safe, reaction, testing or wishlist, log symptoms (watery eyes, stinging, eyelid swelling...), and get a list of *possible triggers*: ingredients shared by the products you reacted to but absent from the ones that were fine.
 
 ## Stack
 
 | Layer | Tech |
 | --- | --- |
-| Frontend | React 19, Vite, Tailwind CSS v4, Motion, Phosphor icons, Geist |
-| API | Hono on Cloudflare Workers |
-| Hosting | One Cloudflare Worker serving the API and the static assets (SPA) |
-| Tests | Vitest (parser, scoring engine and API routes with a mocked upstream) |
+| Frontend | React 19, React Router 7, TanStack Query 5, Tailwind CSS v4, Headless UI, Motion, Phosphor icons |
+| API | tRPC 11 (type-safe end to end) mounted in Hono, plus a small public REST API |
+| Validation | Zod 4 schemas shared by client and server |
+| Database | Cloudflare D1 (SQLite) with Drizzle ORM and drizzle-kit migrations |
+| Hosting | One Cloudflare Worker serving the API and the static SPA |
+| Tests | Vitest: parser and scoring engine, REST routes with a mocked upstream, tRPC routers against an in-memory SQLite database |
 | CI/CD | GitHub Actions: typecheck, test and build on every push; optional deploy on `main` |
 
+There is no sign-up. Each browser gets an anonymous device id, so triggers and the shelf are private to that browser.
+
 ```
-shared/   ingredient knowledge base, parser, scoring engine (used by the Worker, unit tested)
-worker/   Hono API: /api/search, /api/product/:code, /api/analyze, /api/ingredients
-src/      React app
+shared/      ingredient catalog, INCI parser, matcher, scoring engine, presets, Zod domain schemas
+worker/      Hono app, tRPC routers, Drizzle schema, Open Beauty Facts client, seed data
+src/         React app: pages, import drawer, components
+migrations/  generated SQL migrations for D1
 ```
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173 (Worker runs in workerd through the Cloudflare Vite plugin)
-npm test         # unit and API tests
+npm run db:migrate:local   # create the local D1 database
+npm run db:seed:local      # 18 brands and 136 ingredients
+npm run dev                # http://localhost:5173
+npm test
 npm run typecheck
 ```
 
@@ -50,21 +63,23 @@ npm run typecheck
 
 ```bash
 npx wrangler login
-npm run deploy   # builds, then publishes to <name>.workers.dev
+npx wrangler d1 create waterline-db     # once; put the id in wrangler.jsonc
+npm run deploy                          # build, apply remote migrations, publish
+npm run db:seed:remote                  # once, or after catalog changes
 ```
 
-The free Workers plan is enough. No database or secrets are required.
+To deploy from GitHub Actions, add the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then set the repository variable `CLOUDFLARE_DEPLOY` to `true`.
 
-To deploy automatically from GitHub Actions, add the repository secrets `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`, then set the repository variable `CLOUDFLARE_DEPLOY` to `true`.
-
-## API
+## Public REST API
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/search?q=` | Search products by name, or look one up by an 8-14 digit barcode |
-| GET | `/api/product/:code` | One product |
-| POST | `/api/analyze` | `{ ingredients, context: "eye" \| "face" \| "rinse-off", sensitivities: string[] }` |
-| GET | `/api/ingredients` | The knowledge base and sensitivity groups |
+| GET | `/api/search?q=` | Search Open Beauty Facts by name, or look up an 8-14 digit barcode |
+| GET | `/api/product/:code` | One Open Beauty Facts product |
+| POST | `/api/analyze` | `{ ingredients, context: "eye" \| "face" \| "rinse-off", sensitivities?: family[], presets?: preset[] }` |
+| GET | `/api/ingredients` | The ingredient catalog, families and presets |
+
+The app itself talks to `/api/trpc`.
 
 ## Disclaimer
 
