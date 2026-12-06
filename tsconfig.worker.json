@@ -14,6 +14,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["worker", "shared"],
+  "include": ["worker", "shared", "pages/functions"],
   "exclude": ["shared/**/*.test.ts", "worker/**/*.test.ts"]
 }

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ErzaQorrii/waterline/actions/workflows/ci.yml/badge.svg)](https://github.com/ErzaQorrii/waterline/actions/workflows/ci.yml)
 
-**Live: [waterline.erzaq121.workers.dev](https://waterline.erzaq121.workers.dev)**
+**Live: [waterline.erza.dev](https://waterline.erza.dev)** (mirror: [waterline.erzaq121.workers.dev](https://waterline.erzaq121.workers.dev))
 
 ![Waterline analysing a mascara ingredient list](docs/results.png)
 
@@ -35,7 +35,7 @@ An eye-area ingredient analyzer and personal product catalog for makeup and skin
 | API | tRPC 11 (type-safe end to end) mounted in Hono, plus a small public REST API |
 | Validation | Zod 4 schemas shared by client and server |
 | Database | Cloudflare D1 (SQLite) with Drizzle ORM and drizzle-kit migrations |
-| Hosting | One Cloudflare Worker serving the API and the static SPA |
+| Hosting | Cloudflare Pages (static SPA plus a Pages Function for `/api/*`) on `waterline.erza.dev`, and the same app as a Worker on workers.dev |
 | Tests | Vitest: parser and scoring engine, REST routes with a mocked upstream, tRPC routers against an in-memory SQLite database |
 | CI/CD | GitHub Actions: typecheck, test and build on every push; optional deploy on `main` |
 
@@ -46,6 +46,7 @@ shared/      ingredient catalog, INCI parser, matcher, scoring engine, presets, 
 worker/      Hono app, tRPC routers, Drizzle schema, Open Beauty Facts client, seed data
 src/         React app: pages, import drawer, components
 migrations/  generated SQL migrations for D1
+pages/       Cloudflare Pages config and the Function that mounts the same API
 ```
 
 ## Run locally
@@ -64,7 +65,7 @@ npm run typecheck
 ```bash
 npx wrangler login
 npx wrangler d1 create waterline-db     # once; put the id in wrangler.jsonc
-npm run deploy                          # build, apply remote migrations, publish
+npm run deploy                          # build, apply remote migrations, publish the Worker and the Pages site
 npm run db:seed:remote                  # once, or after catalog changes
 ```
 

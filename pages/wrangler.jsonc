@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "waterline",
+  "pages_build_output_dir": "../dist/client",
+  "compatibility_date": "2026-11-20",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "waterline-db",
+      "database_id": "58712bd0-f046-45d1-b14c-9331cf6a7888"
+    }
+  ]
+}

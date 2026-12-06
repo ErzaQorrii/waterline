@@ -7,10 +7,6 @@
   "upload_source_maps": true,
   "workers_dev": true,
   "preview_urls": false,
-  "routes": [
-    { "pattern": "erza.dev", "custom_domain": true },
-    { "pattern": "www.erza.dev", "custom_domain": true }
-  ],
   "d1_databases": [
     {
       "binding": "DB",
